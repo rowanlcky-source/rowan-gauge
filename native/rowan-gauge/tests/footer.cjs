@@ -57,6 +57,16 @@ const data = {model:'示例模型',provider:'示例服务商',usageUpdates:12,re
       await page.locator('[data-codex-composer]').fill('草稿');await page.locator('[data-above-composer-conversation-id]').evaluate((n,id)=>n.dataset.aboveComposerConversationId=id,b);
       assert.equal(await update(a,data),false);assert.equal(await host.locator('.remaining').innerText(),'—');
       assert(await update(b,{...data,capacity:0}));assert.equal(await host.locator('.remaining').innerText(),'—');
+      // A previous chat's portal may survive in the shared focus area before this footer.
+      await page.evaluate(old=>{
+        const node=document.createElement('div');node.dataset.aboveComposerConversationId=old;
+        document.querySelector('[data-thread-composer-backdrop]').before(node);node.id='old-portal';
+      },a);
+      assert(await update(b,data));assert.equal(await update(a,data),false);
+      await page.locator('[data-codex-composer]').evaluate((n,id)=>n.dataset.conversationId=id,a);
+      assert.equal(await update(b,data),false);assert.equal(await host.count(),0);
+      await page.locator('[data-codex-composer]').evaluate(n=>n.removeAttribute('data-conversation-id'));
+      await page.locator('#old-portal').evaluate(n=>n.remove());
       await page.evaluate(()=>{document.querySelector('[data-above-composer-conversation-id]').remove();window.__emeraldUsage.inspect()});assert.equal(await host.count(),0);
       await page.evaluate(()=>window.__emeraldUsage.remove());assert.equal(await page.locator('[contenteditable]').innerText(),'草稿');await page.close();
     }

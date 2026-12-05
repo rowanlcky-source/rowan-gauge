@@ -184,14 +184,31 @@
   const visible = el => !el.closest(concealed) && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
   const uuid = /^(?:local:)?([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i;
   function locate() {
-    const composer = [...document.querySelectorAll('[data-app-shell-main-surface] [data-codex-composer]')].find(visible);
-    if (!composer) return {};
-    const footer = composer.closest('[data-thread-composer-backdrop],[data-pip-obstacle="thread-footer"],[data-thread-scroll-footer],[data-pip-obstacle="thread-footer-leading"]');
+    const composers = [...document.querySelectorAll('[data-app-shell-main-surface] [data-codex-composer]')].filter(visible);
+    // A single bar must never guess which of two visible editors owns the data.
+    if (composers.length !== 1) return {};
+    const composer = composers[0];
+    const footerSelector = '[data-thread-composer-backdrop],[data-pip-obstacle="thread-footer"],[data-thread-scroll-footer],[data-pip-obstacle="thread-footer-leading"]';
+    const footer = composer.closest(footerSelector);
     if (!footer) return {};
-    const area = footer.closest('[data-app-shell-focus-area]') || footer;
-    const marker = [...area.querySelectorAll('[data-above-composer-conversation-id]')].find(el=>!el.closest(concealed));
-    const thread = uuid.exec(marker?.dataset.aboveComposerConversationId || '')?.[1]?.toLowerCase();
-    // Only the composer's own local conversation can supply metrics.
+    const ids = new Set();
+    function add(raw) { ids.add(uuid.exec(raw || '')?.[1]?.toLowerCase() || ''); }
+    if (composer.hasAttribute('data-conversation-id')) add(composer.dataset.conversationId);
+    for (const node of composer.querySelectorAll('[data-conversation-id]')) {
+      if (visible(node)) add(node.dataset.conversationId);
+    }
+    // Portals in a shared focus area may still belong to a different chat.
+    // Empty portal anchors need not have a box, but hidden DOM branches do not own the editor.
+    for (const marker of footer.querySelectorAll('[data-above-composer-conversation-id]')) {
+      if (marker.closest(footerSelector) !== footer || marker.closest(concealed)) continue;
+      let shown = true;
+      for (let el = marker; el && el !== footer; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') { shown = false; break; }
+      }
+      if (shown) add(marker.dataset.aboveComposerConversationId);
+    }
+    const thread = ids.size === 1 ? [...ids][0] : '';
     return thread ? {composer,footer,thread} : {};
   }
   let thread = '', signature, frame = 0;
@@ -213,7 +230,7 @@
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(() => {frame=0;sync();}); }
   const observer = new MutationObserver(schedule);
-  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-above-composer-conversation-id','hidden','aria-hidden','inert']});
+  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-above-composer-conversation-id','data-conversation-id','hidden','aria-hidden','inert']});
   window.addEventListener('resize',schedule);
   details.addEventListener('keydown', event=>{ if(event.key==='Escape' && details.open){event.stopPropagation();details.open=false;get('summary').focus();} });
   function inspect(){sync(); return {mounted:bar.isConnected,thread};}
