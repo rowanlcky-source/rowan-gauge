@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rowan Gauge · 祖母绿用量栏"
+  short_description: "Live token usage for Codex on macOS · 查看当前聊天用量"
+  default_prompt: "Enable Rowan Gauge with $rowan-gauge in Codex."
